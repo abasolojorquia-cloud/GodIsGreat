@@ -1,0 +1,74 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local localPlayer = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local aimAssistEnabled = false
+local assistStrength = 0.2    -- Adjust 0 to 1 for smoothness
+local maxAssistAngle = 20     -- Max angle in degrees for target lock
+local maxDistance = 10000       -- Max distance to consider targets
+
+-- Function to get nearest player's head within angle & distance
+local function getNearestHead()
+    local nearestHead = nil
+    local smallestAngle = maxAssistAngle
+
+    if not localPlayer.Character or not localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        return nil
+    end
+
+    local camCFrame = camera.CFrame
+    local camPos = camCFrame.Position
+    local camLook = camCFrame.LookVector
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= localPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            local head = player.Character.Head
+            local dirToHead = (head.Position - camPos).Unit
+            local angle = math.deg(math.acos(camLook:Dot(dirToHead)))
+            local distance = (head.Position - camPos).Magnitude
+
+            if angle < smallestAngle and distance <= maxDistance then
+                smallestAngle = angle
+                nearestHead = head
+            end
+        end
+    end
+
+    return nearestHead
+end
+
+-- Enable aim assist on right mouse down, disable on release
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        aimAssistEnabled = true
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        aimAssistEnabled = false
+    end
+end)
+
+-- Update camera aiming every frame if aim assist active
+RunService.RenderStepped:Connect(function()
+    if aimAssistEnabled then
+        local head = getNearestHead()
+        if head then
+            local camCFrame = camera.CFrame
+            local camPos = camCFrame.Position
+            local targetDir = (head.Position - camPos).Unit
+            local currentLook = camCFrame.LookVector
+
+            -- Smoothly interpolate camera direction toward target
+            local newLook = currentLook:Lerp(targetDir, assistStrength)
+
+            camera.CFrame = CFrame.new(camPos, camPos + newLook)
+        end
+    end
+end)
